@@ -10,9 +10,17 @@ Hold a shortcut, speak, and let go. Your words appear wherever your cursor is. S
 
 > Vesper is an unofficial fork of [Handy](https://github.com/cjpais/Handy) by CJ Pais, with a different name, logo and colors. All the hard work is Handy's. **If you want a dictation app, you probably want [Handy](https://handy.computer).**
 
-## Build and Install on a Mac
+## Install on a Mac
 
-There are no downloads; you build it yourself. You need the Xcode Command Line Tools, [Rust](https://rustup.rs/), [Bun](https://bun.sh/) and CMake (`brew install cmake`).
+For Macs with Apple silicon. Download `Vesper.app.tar.gz` from [Releases](https://github.com/jakemparker/vesper/releases/latest), open it, and move Vesper to Applications.
+
+Vesper isn't notarized by Apple, so macOS blocks it the first time. Go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**. After that, Vesper offers its own updates.
+
+Vesper asks for two permissions: the microphone, and permission to type into other apps. On macOS 27.3 or later, the second is under **System Settings > Privacy & Security > System & App Protection Override**. Click **+**, choose Vesper, then **Override System Protections**.
+
+## Build It Yourself
+
+You need the Xcode Command Line Tools, [Rust](https://rustup.rs/), [Bun](https://bun.sh/) and CMake (`brew install cmake`).
 
 ```bash
 git clone https://github.com/jakemparker/vesper.git
@@ -21,11 +29,7 @@ bun install
 bun run tauri build --bundles app
 ```
 
-Then copy `src-tauri/target/release/bundle/macos/Vesper.app` to `/Applications` and open it.
-
-Vesper asks for two permissions: the microphone, and permission to type into other apps. On macOS 27.3 or later, the second is under **System Settings > Privacy & Security > System & App Protection Override**. Click **+**, choose Vesper, then **Override System Protections**.
-
-[VESPER.md](VESPER.md) covers signing, which keeps those permissions across rebuilds, and how to bring in a new Handy release.
+The app is in `src-tauri/target/release/bundle/macos`. [VESPER.md](VESPER.md) covers how updates, signing and new Handy releases work.
 
 ## Help
 

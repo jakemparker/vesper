@@ -2,7 +2,7 @@
 # Runs every automated check on Vesper and prints one line for each.
 # Logs go to a temporary folder, named when something fails.
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit
 logs=$(mktemp -d)
 
 check() { # name, command...
@@ -19,6 +19,10 @@ keyboard_tests() {
   local t
   for t in $(git ls-files 'src/*.test.ts' 'src/*.test.tsx'); do bun "$t" || return 1; done
 }
+browser_tests() {
+  # Each Playwright version needs its own browser. Does nothing if it's there.
+  bunx playwright install chromium --only-shell && bunx playwright test --reporter=line
+}
 rust() { (cd src-tauri && "$@"); }
 
 # None of these depend on each other, and only the Rust tests are heavy.
@@ -31,7 +35,7 @@ check rebrand bun scripts/vesper/rebrand.ts --check &
 check frontend-build bun run build &
 check unit-tests keyboard_tests &
 wait
-check playwright bunx playwright test --reporter=line &
+check playwright browser_tests &
 check cargo-test rust cargo test &
 wait
 

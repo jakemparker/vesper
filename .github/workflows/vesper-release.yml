@@ -1,0 +1,121 @@
+# Builds, signs and publishes Vesper when its version changes on vesper. The
+# app's updater reads the published latest.json. See VESPER.md.
+#
+# Only the "sign" job sees the signing keys, and it runs none of the app's code.
+name: Release Vesper
+on:
+  push:
+    branches: [vesper]
+    paths: [src-tauri/tauri.conf.json]
+  workflow_dispatch:
+    inputs:
+      test_version:
+        description: "Sign a test build with this version, and don't publish it"
+        type: string
+
+permissions: {}
+concurrency: vesper-release
+
+jobs:
+  version:
+    if: github.repository == 'jakemparker/vesper' && github.ref == 'refs/heads/vesper'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEST_VERSION: ${{ inputs.test_version }}
+        run: |
+          version=${TEST_VERSION:-$(jq -r .version src-tauri/tauri.conf.json)}
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Bad version: $version"; exit 1; }
+          if [ -z "$TEST_VERSION" ] && gh release view "vesper-v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Vesper $version is already published." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: version
+    if: needs.version.outputs.version != ''
+    runs-on: macos-26 # Handy's choice, for Apple Intelligence
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+      - uses: dtolnay/rust-toolchain@stable
+      - run: bun install --frozen-lockfile
+      - run: bun scripts/vesper/rebrand.ts --check
+      - env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          bun run tauri build --bundles app --config "{\"version\":\"$VERSION\"}"
+          COPYFILE_DISABLE=1 tar -czf unsigned.tar.gz -C src-tauri/target/release/bundle/macos Vesper.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: unsigned.tar.gz
+          retention-days: 7
+
+  sign:
+    needs: [version, build]
+    runs-on: macos-26
+    environment: release
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: unsigned
+          path: ${{ runner.temp }}/in
+      - name: Sign the app
+        env:
+          CERTIFICATE: ${{ secrets.SIGNING_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}
+        run: scripts/vesper/sign-app.sh "$RUNNER_TEMP/in/unsigned.tar.gz" out
+      - name: Sign the update
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.UPDATE_KEY_PASSWORD }}
+        run: |
+          # Run outside the checkout, so nothing in it can redirect npx.
+          update=$PWD/out/Vesper.app.tar.gz
+          (cd "$(mktemp -d)" && npx --yes @tauri-apps/cli@2.11.4 signer sign "$update" >/dev/null)
+          key_id() { base64 --decode < "$1" | sed -n 2p | base64 --decode | xxd -p -s 2 -l 8; }
+          if [ "$(key_id "$update.sig")" != "$(key_id scripts/vesper/updater.pub)" ]; then
+            echo "::error::GitHub's update key doesn't match scripts/vesper/updater.pub, so no Mac would accept this update."
+            exit 1
+          fi
+      - name: Describe the update
+        run: |
+          jq -n --arg v "$VERSION" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg sig "$(cat out/Vesper.app.tar.gz.sig)" \
+            --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/vesper-v$VERSION/Vesper.app.tar.gz" \
+            '{version: $v, notes: "Based on Handy v\($v).", pub_date: $date, platforms: {"darwin-aarch64": {signature: $sig, url: $url}}}' \
+            > out/latest.json
+      - uses: actions/upload-artifact@v4
+        if: inputs.test_version != ''
+        with:
+          name: Vesper-test-${{ needs.version.outputs.version }}
+          path: out
+          retention-days: 7
+      - name: Publish
+        if: inputs.test_version == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "vesper-v$VERSION" out/Vesper.app.tar.gz out/latest.json \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Vesper $VERSION" \
+            --notes "Based on [Handy v$VERSION](https://github.com/cjpais/Handy/releases/tag/v$VERSION), for Macs with Apple silicon. Installed copies of Vesper offer this update themselves."

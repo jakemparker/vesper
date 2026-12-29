@@ -85,6 +85,9 @@ git fetch --quiet upstream --tags
 # Without a leading "+", git refuses anything but a fast-forward.
 git fetch --quiet upstream main:main || stop "main has commits Handy doesn't. It should be an untouched copy of Handy's main."
 
+git fetch --quiet origin vesper
+git merge-base --is-ancestor origin/vesper vesper || stop "Your vesper branch is behind GitHub's. First run: git switch vesper && git pull"
+
 tag=${1:-$(gh api repos/cjpais/Handy/releases/latest --jq .tag_name)}
 git rev-parse --quiet --verify "refs/tags/$tag^{commit}" >/dev/null || stop "No such release: $tag"
 if git merge-base --is-ancestor "$tag" vesper; then
@@ -108,6 +111,12 @@ fi
 git rm -rfq --cached "$LOCALES" "$CONFIG"
 rm -rf "$LOCALES"
 git checkout "$tag" -- "$LOCALES" "$CONFIG"
+
+# Always ours. Handy's workflows are turned off here, and a new one would run
+# next to Vesper's signing keys.
+git rm -rfq --cached .github/workflows
+rm -rf .github/workflows
+git checkout vesper -- .github/workflows
 
 for file in "${OURS[@]}"; do
   git diff --name-only --diff-filter=U -- "$file" | sort -u | while read -r f; do
