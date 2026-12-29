@@ -2,7 +2,7 @@
 # Runs every automated check on Vesper and prints one line for each.
 # Logs go to a temporary folder, named when something fails.
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit
 logs=$(mktemp -d)
 
 check() { # name, command...

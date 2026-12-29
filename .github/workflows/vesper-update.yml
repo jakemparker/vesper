@@ -1,0 +1,161 @@
+# Looks for a new Handy release every Monday, merges it into Vesper on a
+# sync/ branch, and opens a pull request here. See VESPER.md.
+#
+# Handy's code only runs in the "merge" job, which has no secrets and can't
+# write to this repository.
+name: Weekly Handy check
+on:
+  schedule:
+    - cron: "17 13 * * 1" # Mondays, 8:17 or 9:17 am Eastern
+  workflow_dispatch:
+
+permissions: {}
+concurrency: vesper-update
+
+jobs:
+  look:
+    if: github.repository == 'jakemparker/vesper' && github.ref == 'refs/heads/vesper'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      tag: ${{ steps.look.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api repos/cjpais/Handy/releases/latest --jq .tag_name)
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Unexpected release name: $tag"; exit 1; }
+          git fetch --quiet https://github.com/cjpais/Handy.git "refs/tags/$tag:refs/handy/$tag"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 200 --json title \
+            --jq "[.[] | select(.title == \"Handy $tag needs a person\")] | length")
+          if git merge-base --is-ancestor "refs/handy/$tag" HEAD; then
+            say="Vesper already includes Handy $tag."
+          elif git ls-remote --exit-code origin "refs/heads/sync/$tag" >/dev/null; then
+            say="Handy $tag is already waiting on sync/$tag."
+          elif [ "$open" != 0 ]; then
+            say="Handy $tag already has an open issue."
+          else
+            say="Handy $tag is new. Merging it."
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+          echo "$say" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  merge:
+    needs: look
+    if: needs.look.outputs.tag != ''
+    runs-on: macos-26
+    permissions:
+      contents: read
+    outputs:
+      ok: ${{ steps.sync.outputs.ok }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: vesper
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+          cache-bin: false
+      - run: bun install --frozen-lockfile && bunx playwright install chromium --only-shell
+      - id: sync
+        env:
+          TAG: ${{ needs.look.outputs.tag }}
+        run: |
+          git remote add upstream https://github.com/cjpais/Handy.git
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p "$RUNNER_TEMP/out"
+          log=$RUNNER_TEMP/out/sync.log
+          set +e
+          scripts/vesper/sync-upstream.sh "$TAG" 2>&1 | tee "$log"
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" = 0 ]; then
+            git bundle create "$RUNNER_TEMP/out/sync.bundle" "vesper..sync/$TAG"
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            sed -n 's/^✗ .*(see \(.*\))$/\1/p' "$log" | while read -r failed; do
+              printf '\n--- %s\n' "$(basename "$failed")"
+              tail -n 30 "$failed"
+            done | tee "$RUNNER_TEMP/failures" >/dev/null
+            cat "$RUNNER_TEMP/failures" >> "$log"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sync
+          path: ${{ runner.temp }}/out
+          retention-days: 7
+
+  report:
+    needs: [look, merge]
+    runs-on: ubuntu-latest
+    environment: updates
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.look.outputs.tag }}
+    steps:
+      # A deploy key, because GitHub's own token may not push Handy's changes to
+      # its workflow files.
+      - uses: actions/checkout@v5
+        with:
+          ref: vesper
+          fetch-depth: 0
+          ssh-key: ${{ secrets.UPDATE_DEPLOY_KEY }}
+      - uses: actions/download-artifact@v5
+        with:
+          name: sync
+          path: ${{ runner.temp }}/out
+      - name: Open a pull request
+        if: needs.merge.outputs.ok == 'true'
+        run: |
+          git fetch --quiet "$RUNNER_TEMP/out/sync.bundle" "refs/heads/sync/$TAG:refs/heads/sync/$TAG"
+          git push origin "refs/heads/sync/$TAG"
+          {
+            echo "Handy $TAG is merged into Vesper, and every check passes."
+            echo
+            echo "- [What's new in Handy $TAG](https://github.com/cjpais/Handy/releases/tag/$TAG)"
+            echo "- Merging this builds Vesper and publishes the update your Macs will offer."
+            if grep -q '^! ' "$RUNNER_TEMP/out/sync.log"; then
+              echo
+              echo "Worth a look first:"
+              echo '```'
+              sed -n '/^! /,/^→/p' "$RUNNER_TEMP/out/sync.log" | grep -v '^→' | tr -d '`' | head -n 60
+              echo '```'
+            fi
+          } > "$RUNNER_TEMP/body.md"
+          # --repo matters: gh would otherwise aim a fork's pull request at Handy.
+          gh pr create --repo "$GITHUB_REPOSITORY" --base vesper --head "sync/$TAG" \
+            --title "Update to Handy $TAG" --body-file "$RUNNER_TEMP/body.md"
+      - name: Ask for help
+        if: needs.merge.outputs.ok != 'true'
+        run: |
+          {
+            echo "Handy $TAG didn't merge cleanly, so nothing was changed. To finish it, open Claude in the Vesper folder and ask it to bring in Handy $TAG, or run:"
+            echo
+            echo '```bash'
+            echo "scripts/vesper/sync-upstream.sh $TAG"
+            echo '```'
+            echo
+            echo "What happened:"
+            echo '```'
+            tail -c 6000 "$RUNNER_TEMP/out/sync.log" | tr -d '`'
+            echo '```'
+          } > "$RUNNER_TEMP/body.md"
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "Handy $TAG needs a person" --body-file "$RUNNER_TEMP/body.md"

@@ -12,7 +12,34 @@ Vesper is Handy with a different name, logo and colors. The rule behind everythi
 
 `origin` is this fork. `upstream` is `cjpais/Handy`, with pushing disabled. Never open a pull request, issue or discussion there from this project.
 
-## Bring In a New Handy Release
+## How Updates Reach Your Macs
+
+1. **Every Monday**, the `Weekly Handy check` workflow looks for a new stable Handy release. It merges it on a `sync/<tag>` branch, runs every check and opens a pull request here. If something needs a person, it opens an issue instead.
+2. **You merge the pull request.** Use a merge commit; squashing would break the next update, so it's turned off.
+3. **`Release Vesper` runs** when the version on `vesper` changes. It builds and signs the app for Apple silicon, then publishes it under [Releases](https://github.com/jakemparker/vesper/releases) as `vesper-v<version>`.
+4. **Vesper offers the update** in its footer the next time it starts. One click installs it. To look sooner, use Check for Updates in the menu bar.
+
+To look for a release now, open Actions > Weekly Handy check > Run workflow.
+
+The version is always Handy's, and the updater only installs a higher one. So a change of Vesper's own reaches your Macs with the next Handy release.
+
+GitHub turns off weekly schedules after 60 days without any activity in the repository, and emails you first.
+
+### The Keys
+
+`scripts/vesper/setup-updates.sh` creates these once and stores them as GitHub secrets. There is no other copy. Only workflows on the `vesper` branch can use them, and Handy's code never runs in a job that has them.
+
+| Key                 | What it does                                                               | If it's lost or leaked                                                                          |
+| ------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Signing certificate | Tells macOS every build is the same app, which keeps permissions           | Run the script with `--new-keys`, install by hand once on each Mac, and grant permissions again |
+| Update key          | Proves an update is yours. The public half is `scripts/vesper/updater.pub` | The same                                                                                        |
+| Deploy key          | Lets the weekly check push its branch                                      | The same script replaces it                                                                     |
+
+After `--new-keys`, commit the two files it changes.
+
+## Bring In a New Handy Release by Hand
+
+For when the weekly check opens an issue, or you don't want to wait:
 
 ```bash
 scripts/vesper/sync-upstream.sh
@@ -26,49 +53,31 @@ It settles the conflicts that come up every time:
 - **Icons, menu bar images, logo components, the README and the deleted funding file:** keeps ours.
 - **Anything else:** stops and lists the files. Fix them, `git add` them, then run `scripts/vesper/sync-upstream.sh --continue`.
 
-When it finishes:
+When it finishes, push the branch and open a pull request. Always pass `--repo`, or `gh` may aim it at Handy:
 
-1. Read what changed: `git diff vesper --stat`.
-2. Build and try it (see below).
-3. Adopt it:
-
-   ```bash
-   git switch vesper && git merge --ff-only sync/<tag>
-   ```
-
-   ```bash
-   git push origin vesper main
-   ```
+```bash
+gh pr create --repo jakemparker/vesper --base vesper
+```
 
 If the `color-fallbacks` check fails, Handy added colors for older Macs. Its message gives the values that match Vesper's.
 
 If the script stops on text, Handy has reworded something Vesper replaces, or used the name in a new way. Update the lists at the top of `scripts/vesper/rebrand.ts`, or fix the file it names, then run it again with `--continue`.
 
-## Sign, Build and Install
+## Install on a Mac
 
-macOS ties permissions to an app's signature. Handy's default signature changes with every build, so macOS can forget the permissions each time. Vesper is signed with the same certificate every time instead.
+Vesper needs a Mac with Apple silicon. Do this once; after that it updates itself.
 
-The certificate's name lives in `src-tauri/signing.local.json`, which git ignores. To set it up on another Mac, find the name with `security find-identity -v -p codesigning`, then create the file:
+1. Download `Vesper.app.tar.gz` from [Releases](https://github.com/jakemparker/vesper/releases/latest), open it, and move Vesper to Applications.
+2. Open it. macOS will say it can't check the app, because Vesper isn't notarized by Apple. Go to System Settings > Privacy & Security, scroll down and click **Open Anyway**.
+3. Grant the permissions below.
 
-```json
-{ "bundle": { "macOS": { "signingIdentity": "Apple Development: …" } } }
-```
-
-Build:
+### Build It Yourself
 
 ```bash
-bun run tauri build --bundles app --config src-tauri/signing.local.json
+bun run tauri build --bundles app
 ```
 
-Check the signature. It should name the certificate, not a `cdhash`:
-
-```bash
-codesign -dr - src-tauri/target/release/bundle/macos/Vesper.app
-```
-
-Quit Vesper, replace `/Applications/Vesper.app` with the new one, and open it.
-
-An Apple Development certificate lasts a year. Create its replacement in Xcode (Settings > Accounts > Manage Certificates). If the new one has a different name, update the file and expect to grant the permissions once more.
+This is for trying changes. It isn't signed with Vesper's certificate, so installing it over the released app makes macOS forget Vesper's permissions.
 
 ### Permissions on macOS 27.3 or Later
 
@@ -81,7 +90,7 @@ Handy's setup screen doesn't explain this yet. [Pull request 2559](https://githu
 | What                 | Where                                                                                             | Why                                                                                                        |
 | -------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | Name and identifier  | `tauri.conf.json`, `lib.rs`, `tray.rs`, `cli.rs`, `llm_client.rs`, `index.html`                   | A separate identifier keeps Vesper's settings and permissions apart from Handy's                           |
-| Updater forced off   | `settings.rs` (`VESPER_UPDATER_OFF`), no `endpoints`, no updater files                            | It reads Handy's releases, so it would offer to replace Vesper with Handy                                  |
+| Updater              | `tauri.conf.json`, through `rebrand.ts`; `vesper-*.yml` in `.github/workflows`                    | Handy's updater, pointed at Vesper's releases and key                                                      |
 | Windows signing gone | `tauri.conf.json`                                                                                 | It used Handy's own account                                                                                |
 | Colors               | `theme.css`, `RecordingOverlay.css`, `demo.css`, `tryit.css`                                      | Same token names, new values. Text on the accent color uses the background color so it reads in both modes |
 | Focus rings          | `Button.tsx`                                                                                      | Handy's is the same color as the button, so it can't be seen                                               |

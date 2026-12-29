@@ -213,6 +213,11 @@ for (const lang of fs.readdirSync(LOCALES).sort()) {
 // --- tauri.conf.json. Handy bumps its version there on every release, right
 // next to these lines, so updates take Handy's file and this reapplies ours.
 const CONFIG = "src-tauri/tauri.conf.json";
+const UPDATE_URL =
+  "https://github.com/jakemparker/vesper/releases/latest/download/latest.json";
+const UPDATE_KEY = fs
+  .readFileSync(path.join(ROOT, "scripts/vesper/updater.pub"), "utf8")
+  .trim();
 const CONFIG_EDITS: [from: RegExp, to: string][] = [
   [
     /"productName": "Handy",\n/,
@@ -224,7 +229,12 @@ const CONFIG_EDITS: [from: RegExp, to: string][] = [
   ],
   [/"createUpdaterArtifacts": true/, '"createUpdaterArtifacts": false'],
   [/ *"signCommand": ".*",\n/, ""], // Handy's own Windows signing account
-  [/"endpoints": \[[^\]]+\]/, '"endpoints": []'],
+  // Vesper's own releases. setup-updates.sh writes the key.
+  [/"pubkey": "[^"]*"/, `"pubkey": "${UPDATE_KEY}"`],
+  [
+    /"endpoints": \[[^\]]*\]/,
+    `"endpoints": [\n        "${UPDATE_URL}"\n      ]`,
+  ],
 ];
 {
   const file = path.join(ROOT, CONFIG);
@@ -237,7 +247,8 @@ const CONFIG_EDITS: [from: RegExp, to: string][] = [
     identifier: config.identifier !== "io.github.jakemparker.vesper",
     createUpdaterArtifacts: config.bundle.createUpdaterArtifacts !== false,
     signCommand: config.bundle.windows?.signCommand !== undefined,
-    endpoints: config.plugins.updater.endpoints.length !== 0,
+    pubkey: !UPDATE_KEY || config.plugins.updater.pubkey !== UPDATE_KEY,
+    endpoints: config.plugins.updater.endpoints.join() !== UPDATE_URL,
   };
   for (const [name, bad] of Object.entries(wrong))
     if (bad) problems.push(`${CONFIG}: ${name} isn't Vesper's`);
@@ -250,7 +261,6 @@ const CONFIG_EDITS: [from: RegExp, to: string][] = [
 // --- Names outside those files. These are edited by hand, once.
 const read = (file: string) => fs.readFileSync(path.join(ROOT, file), "utf8");
 const EXPECT: [file: string, text: string][] = [
-  ["src-tauri/src/settings.rs", "VESPER_UPDATER_OFF: bool = true"],
   ["src-tauri/src/lib.rs", '.title("Vesper")'],
   ["src-tauri/src/tray.rs", '"Vesper v{}"'],
   ["src-tauri/src/llm_client.rs", 'from_static("Vesper")'],

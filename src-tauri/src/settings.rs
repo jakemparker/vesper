@@ -1469,16 +1469,11 @@ fn self_update_possible() -> bool {
 /// `HANDY_DISABLE_UPDATER` is set — e.g. by the Nix package, since self-update
 /// can't work against an immutable /nix/store install — or when this build
 /// cannot install its own update (see `linux_self_update_possible`).
-/// Vesper always forces them off: the updater would install Handy over it.
 pub fn update_checks_forced_disabled() -> bool {
     use std::sync::OnceLock;
-    const VESPER_UPDATER_OFF: bool = true;
     static IS_UPDATER_DISABLED: OnceLock<bool> = OnceLock::new();
-    *IS_UPDATER_DISABLED.get_or_init(|| {
-        VESPER_UPDATER_OFF
-            || utils::env_flag_enabled("HANDY_DISABLE_UPDATER")
-            || !self_update_possible()
-    })
+    *IS_UPDATER_DISABLED
+        .get_or_init(|| utils::env_flag_enabled("HANDY_DISABLE_UPDATER") || !self_update_possible())
 }
 
 /// Effective updater state: the user's stored preference, overridden to `false`
