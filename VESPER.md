@@ -23,7 +23,7 @@ To look for a release now, open Actions > Weekly Handy check > Run workflow.
 
 The version is always Handy's, and the updater only installs a higher one. So a change of Vesper's own reaches your Macs with the next Handy release.
 
-GitHub turns off weekly schedules after 60 days without any activity in the repository, and emails you first.
+GitHub turns off weekly schedules after 60 days without any activity in the repository. If the weekly check has stopped, turn it back on under Actions.
 
 ### The Keys
 
@@ -51,6 +51,7 @@ It settles the conflicts that come up every time:
 
 - **Translations and `tauri.conf.json`:** takes Handy's version, then `rebrand.ts` reapplies ours.
 - **Icons, menu bar images, logo components, the README and the deleted funding file:** keeps ours.
+- **GitHub workflows:** always ours, conflict or not. Handy's are turned off here, and nothing from Handy should run near the signing keys.
 - **Anything else:** stops and lists the files. Fix them, `git add` them, then run `scripts/vesper/sync-upstream.sh --continue`.
 
 When it finishes, push the branch and open a pull request. Always pass `--repo`, or `gh` may aim it at Handy:

@@ -13,7 +13,8 @@ REPO=jakemparker/vesper
 openssl=/usr/bin/openssl # Homebrew's writes a .p12 that macOS can't read
 
 have=$(gh secret list --repo $REPO --env release --json name --jq 'length' 2>/dev/null || echo 0)
-if [ "$have" != 0 ] && [ "${1:-}" != --new-keys ]; then
+# updater.pub counts too, in case GitHub couldn't be reached just now.
+if { [ "$have" != 0 ] || [ -e scripts/vesper/updater.pub ]; } && [ "${1:-}" != --new-keys ]; then
   echo "✗ The keys already exist. Replacing them means installing Vesper by hand once"
   echo "  on every Mac and granting its permissions again. If you want that: --new-keys"
   exit 1

@@ -68,7 +68,7 @@ jobs:
         with:
           workspaces: "./src-tauri -> target"
           cache-bin: false
-      - run: bun install --frozen-lockfile && bunx playwright install chromium --only-shell
+      - run: bun install --frozen-lockfile
       - id: sync
         env:
           TAG: ${{ needs.look.outputs.tag }}
@@ -126,6 +126,13 @@ jobs:
         if: needs.merge.outputs.ok == 'true'
         run: |
           git fetch --quiet "$RUNNER_TEMP/out/sync.bundle" "refs/heads/sync/$TAG:refs/heads/sync/$TAG"
+          # Handy's code ran while this branch was made. Never let it change what
+          # runs next to the keys.
+          if ! git diff --quiet HEAD "sync/$TAG" -- .github/workflows scripts/vesper; then
+            echo "::error::sync/$TAG changes Vesper's workflows or scripts. Not pushing it."
+            git diff --stat HEAD "sync/$TAG" -- .github/workflows scripts/vesper
+            exit 1
+          fi
           git push origin "refs/heads/sync/$TAG"
           {
             echo "Handy $TAG is merged into Vesper, and every check passes."
@@ -142,7 +149,11 @@ jobs:
           } > "$RUNNER_TEMP/body.md"
           # --repo matters: gh would otherwise aim a fork's pull request at Handy.
           gh pr create --repo "$GITHUB_REPOSITORY" --base vesper --head "sync/$TAG" \
-            --title "Update to Handy $TAG" --body-file "$RUNNER_TEMP/body.md"
+            --title "Update to Handy $TAG" --body-file "$RUNNER_TEMP/body.md" || {
+            # Otherwise next week's run would think it's already waiting.
+            git push origin --delete "sync/$TAG"
+            exit 1
+          }
       - name: Ask for help
         if: needs.merge.outputs.ok != 'true'
         run: |

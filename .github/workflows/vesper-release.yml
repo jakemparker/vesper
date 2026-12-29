@@ -89,7 +89,15 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.UPDATE_KEY_PASSWORD }}
-        run: npx --yes @tauri-apps/cli@2.11.4 signer sign out/Vesper.app.tar.gz >/dev/null
+        run: |
+          # Run outside the checkout, so nothing in it can redirect npx.
+          update=$PWD/out/Vesper.app.tar.gz
+          (cd "$(mktemp -d)" && npx --yes @tauri-apps/cli@2.11.4 signer sign "$update" >/dev/null)
+          key_id() { base64 --decode < "$1" | sed -n 2p | base64 --decode | xxd -p -s 2 -l 8; }
+          if [ "$(key_id "$update.sig")" != "$(key_id scripts/vesper/updater.pub)" ]; then
+            echo "::error::GitHub's update key doesn't match scripts/vesper/updater.pub, so no Mac would accept this update."
+            exit 1
+          fi
       - name: Describe the update
         run: |
           jq -n --arg v "$VERSION" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
