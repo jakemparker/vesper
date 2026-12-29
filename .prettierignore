@@ -17,5 +17,6 @@ src/bindings.ts
 src-tauri/src/catalog/catalog.json
 
 # Misc
+brand/source
 .DS_Store
 *.log
