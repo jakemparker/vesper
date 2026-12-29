@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Vesper</title>
+  <defs><linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="150" y1="890" x2="870" y2="150"><stop offset="0" stop-color="#101f5e"/><stop offset=".5" stop-color="#0f4f7f"/><stop offset="1" stop-color="#058b8a"/></linearGradient></defs>
+  <path d="M370.4 64H653.6C741.83 64 785.94 64 825.72 77.13L833.43 79.01C885.27 97.89 926.11 138.73 944.99 190.57C960 238.06 960 282.17 960 370.4V653.6C960 741.83 960 785.94 946.87 825.72L944.99 833.43C926.11 885.27 885.27 926.11 833.43 944.99C785.94 960 741.83 960 653.6 960H370.4C282.17 960 238.06 960 198.28 946.87L190.57 944.99C138.73 926.11 97.89 885.27 79.01 833.43C64 785.94 64 741.83 64 653.6V370.4C64 282.17 64 238.06 77.13 198.28L79.01 190.57C97.89 138.73 138.73 97.89 190.57 79.01C238.06 64 282.17 64 370.4 64Z" fill="url(#bg)"/>
+  <g fill="#fff"><rect x="192" y="416" width="64" height="192" rx="32"/><rect x="320" y="320" width="64" height="384" rx="32"/><rect x="640" y="320" width="64" height="384" rx="32"/><rect x="768" y="416" width="64" height="192" rx="32"/></g>
+  <path d="M384 192H640V256H576V768H640V832H384V768H448V256H384Z" fill="#5cf0ff"/>
+</svg>

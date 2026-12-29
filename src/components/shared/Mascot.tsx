@@ -4,19 +4,19 @@ import HandyMascot from "../icons/HandyMascot";
 interface MascotProps {
   /** Height in px. */
   size: number;
-  /** Wave once on arrival, or high-five (re-key it to play again). */
+  /** Pulse on arrival, or when clicked (re-key it to play again). */
   animation?: "wave" | "slap" | null;
 }
 
 // The design's 357×400 image box, kept so sizes and the wave's pivot match it.
 const BOX_ASPECT = 357 / 400;
 
-/** Handy's mascot glove, optionally animated. */
+/** Vesper's icon in the mascot's place, optionally pulsing. */
 export const Mascot: React.FC<MascotProps> = ({ size, animation = null }) => (
   <span
     style={{ width: size * BOX_ASPECT, height: size }}
-    className={`relative block origin-[50%_90%] rotate-[-8deg] select-none ${animation === "wave" ? "animate-wave" : animation === "slap" ? "animate-slap" : ""}`}
+    className={`relative block select-none ${animation === "wave" ? "animate-wave" : animation === "slap" ? "animate-slap" : ""}`}
   >
-    <HandyMascot className="absolute start-[12.6%] top-[7.25%] h-[85.25%] w-auto" />
+    <HandyMascot className="absolute inset-x-0 top-[5.4%] h-auto w-full" />
   </span>
 );

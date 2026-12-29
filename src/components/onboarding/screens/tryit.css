@@ -664,3 +664,22 @@ button.try-panel-row:focus-visible {
     animation: none !important;
   }
 }
+
+/* ---------- Vesper ---------- */
+/* Handy's glove leans, nods and winds up; the mark stays level. !important
+   covers every mood above, so Handy's rules can stay as they are. */
+.try-pose {
+  transform: none !important;
+  animation: none !important;
+}
+.try-glove[data-mood="listen"] .try-pose {
+  animation: try-listen 1.3s ease-in-out infinite !important;
+}
+@keyframes try-listen {
+  50% {
+    transform: scale(1.04);
+  }
+}
+.try-guide .try-bubble {
+  translate: none !important;
+}
