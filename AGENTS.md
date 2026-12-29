@@ -1,5 +1,7 @@
 # AGENTS.md
 
+> **This is Vesper, an unofficial fork of Handy.** Read [VESPER.md](VESPER.md) first. Never open a pull request, issue or discussion on `cjpais/Handy`, and never push to it. The rest of this file is Handy's.
+
 This file provides guidance to AI coding assistants working with code in this repository.
 
 ## Development Commands
