@@ -1,10 +1,10 @@
-// Renames Handy to Vesper in on-screen text. Safe to run again after every
+// Renames Handy to Vesper in on-screen text and tauri.conf.json. Safe to run again after every
 // Handy update; scripts/vesper/sync-upstream.sh does so.
 //
-//   bun scripts/vesper/rebrand.ts           rewrite the translation files
+//   bun scripts/vesper/rebrand.ts           rewrite the files
 //   bun scripts/vesper/rebrand.ts --check   change nothing; fail if text is off
 //
-// Only translation values change, never keys. Anything the script is unsure
+// In translations only values change, never keys. Anything the script is unsure
 // about is printed, left alone, and fails the run so a person looks at it.
 import fs from "fs";
 import path from "path";
@@ -210,11 +210,46 @@ for (const lang of fs.readdirSync(LOCALES).sort()) {
   } else fs.writeFileSync(file, after);
 }
 
-// --- Names outside the translation files. These are edited by hand, once.
+// --- tauri.conf.json. Handy bumps its version there on every release, right
+// next to these lines, so updates take Handy's file and this reapplies ours.
+const CONFIG = "src-tauri/tauri.conf.json";
+const CONFIG_EDITS: [from: RegExp, to: string][] = [
+  [
+    /"productName": "Handy",\n/,
+    '"productName": "Vesper",\n  "mainBinaryName": "vesper",\n',
+  ],
+  [
+    /"identifier": "com\.pais\.handy"/,
+    '"identifier": "io.github.jakemparker.vesper"',
+  ],
+  [/"createUpdaterArtifacts": true/, '"createUpdaterArtifacts": false'],
+  [/ *"signCommand": ".*",\n/, ""], // Handy's own Windows signing account
+  [/"endpoints": \[[^\]]+\]/, '"endpoints": []'],
+];
+{
+  const file = path.join(ROOT, CONFIG);
+  const before = fs.readFileSync(file, "utf8");
+  const after = CONFIG_EDITS.reduce((s, [a, b]) => s.replace(a, b), before);
+  const config = JSON.parse(after);
+  const wrong = {
+    productName: config.productName !== "Vesper",
+    mainBinaryName: config.mainBinaryName !== "vesper",
+    identifier: config.identifier !== "io.github.jakemparker.vesper",
+    createUpdaterArtifacts: config.bundle.createUpdaterArtifacts !== false,
+    signCommand: config.bundle.windows?.signCommand !== undefined,
+    endpoints: config.plugins.updater.endpoints.length !== 0,
+  };
+  for (const [name, bad] of Object.entries(wrong))
+    if (bad) problems.push(`${CONFIG}: ${name} isn't Vesper's`);
+  if (after !== before) {
+    if (CHECK) problems.push(`${CONFIG}: not rebranded`);
+    else fs.writeFileSync(file, after);
+  }
+}
+
+// --- Names outside those files. These are edited by hand, once.
 const read = (file: string) => fs.readFileSync(path.join(ROOT, file), "utf8");
 const EXPECT: [file: string, text: string][] = [
-  ["src-tauri/tauri.conf.json", '"productName": "Vesper"'],
-  ["src-tauri/tauri.conf.json", '"endpoints": []'],
   ["src-tauri/src/settings.rs", "VESPER_UPDATER_OFF: bool = true"],
   ["src-tauri/src/lib.rs", '.title("Vesper")'],
   ["src-tauri/src/tray.rs", '"Vesper v{}"'],
