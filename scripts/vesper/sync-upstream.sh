@@ -50,6 +50,14 @@ finish() {
     echo "$art" | sed 's/^/    /'
   fi
 
+  # So do new colors.
+  local styles
+  styles=$(git diff --name-only "$(git merge-base "$tag" vesper)" "$tag" -- 'src/*.css')
+  if [ -n "$styles" ]; then
+    echo "! Handy changed these styles. Look for new pinks and purples:"
+    echo "$styles" | sed 's/^/    /'
+  fi
+
   echo "→ Running every check"
   if ! scripts/vesper/check.sh; then
     stop "Merged, but checks failed. Fix them on $(git branch --show-current) before using it."

@@ -40,7 +40,9 @@ When it finishes:
    git push origin vesper main
    ```
 
-If the script stops on text, Handy has reworded something Vesper replaces, or used the name in a new way. Update the lists at the top of `scripts/vesper/rebrand.ts`.
+If the `color-fallbacks` check fails, Handy added colors for older Macs. Its message gives the values that match Vesper's.
+
+If the script stops on text, Handy has reworded something Vesper replaces, or used the name in a new way. Update the lists at the top of `scripts/vesper/rebrand.ts`, or fix the file it names, then run it again with `--continue`.
 
 ## Sign, Build and Install
 
