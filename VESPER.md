@@ -12,16 +12,18 @@ Vesper is Handy with a different name, logo and colors. The rule behind everythi
 
 `origin` is this fork. `upstream` is `cjpais/Handy`, with pushing disabled. Never open a pull request, issue or discussion there from this project.
 
-## How Updates Reach Your Macs
+## How Updates Reach Your Computers
 
 1. **Every Monday**, the `Weekly Handy check` workflow looks for a new stable Handy release. It merges it on a `sync/<tag>` branch, runs every check and opens a pull request here. If something needs a person, it opens an issue instead.
 2. **You merge the pull request.** Use a merge commit; squashing would break the next update, so it's turned off.
-3. **`Release Vesper` runs** when the version on `vesper` changes. It builds and signs the app for Apple silicon, then publishes it under [Releases](https://github.com/jakemparker/vesper/releases) as `vesper-v<version>`.
-4. **Vesper offers the update** in its footer the next time it starts. One click installs it. To look sooner, use Check for Updates in the menu bar.
+3. **`Release Vesper` runs** when the version on `vesper` changes. It builds and signs the app for Apple silicon, then publishes it under [Releases](https://github.com/jakemparker/vesper/releases) as `vesper-v<version>`. Then it adds the Linux Mint version to the same release.
+4. **Vesper offers the update** in its footer the next time it starts. One click installs it; Linux also asks for your password. To look sooner, use Check for Updates in the menu bar.
+
+If the Linux build fails, the Macs still get their update and Linux copies are offered nothing. The weekly check only tests on a Mac, so this is where a Linux problem would first show. Fix it, then open Actions > Release Vesper > Run workflow, which adds only what the release is missing.
 
 To look for a release now, open Actions > Weekly Handy check > Run workflow.
 
-The version is always Handy's, and the updater only installs a higher one. So a change of Vesper's own reaches your Macs with the next Handy release.
+The version is always Handy's, and the updater only installs a higher one. So a change of Vesper's own reaches your computers with the next Handy release.
 
 GitHub turns off weekly schedules after 60 days without any activity in the repository. If the weekly check has stopped, turn it back on under Actions.
 
@@ -70,17 +72,29 @@ Vesper needs a Mac with Apple silicon. Do this once; after that it updates itsel
 
 1. Download `Vesper.app.tar.gz` from [Releases](https://github.com/jakemparker/vesper/releases/latest), open it, and move Vesper to Applications.
 2. Open it. macOS will say it can't check the app, because Vesper isn't notarized by Apple. Go to System Settings > Privacy & Security, scroll down and click **Open Anyway**.
-3. Grant the permissions below.
+3. Grant the permissions under [Permissions on macOS 27.3 or Later](#permissions-on-macos-273-or-later).
 
-### Build It Yourself
+## Install on Linux Mint
+
+Vesper needs Mint 21 or later on an Intel or AMD PC. Do this once; after that it updates itself.
+
+1. Download `Vesper_amd64.deb` from [Releases](https://github.com/jakemparker/vesper/releases/latest), open it, and click Install.
+2. Install the helper Vesper uses to paste: `sudo apt install xdotool`.
+3. Open Vesper from the menu.
+
+The recording overlay is off by default on Linux, because it can stop text from being pasted. Handy's [Linux notes](https://github.com/cjpais/Handy#linux-notes) cover this and Wayland. Where they say `handy`, type `vesper`.
+
+`scripts/vesper/build-linux.sh` builds the package on GitHub and installs it on clean copies of Ubuntu 22.04 and 24.04, which Mint 21 and 22 are made from. If Handy changes the Linux steps in its `build.yml`, change them there too. The merge leaves that file alone, so compare it on GitHub.
+
+## Build It Yourself
 
 ```bash
 bun run tauri build --bundles app
 ```
 
-This is for trying changes. It isn't signed with Vesper's certificate, so installing it over the released app makes macOS forget Vesper's permissions.
+This is for trying changes on a Mac. It isn't signed with Vesper's certificate, so installing it over the released app makes macOS forget Vesper's permissions.
 
-### Permissions on macOS 27.3 or Later
+## Permissions on macOS 27.3 or Later
 
 Dictation apps are no longer under Accessibility. Go to **System Settings > Privacy & Security > System & App Protection Override**, click **+**, choose Vesper, then **Override System Protections**. Allowing only chosen apps looks like it worked, but the shortcut and typing won't.
 
@@ -92,6 +106,7 @@ Handy's setup screen doesn't explain this yet. [Pull request 2559](https://githu
 | -------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | Name and identifier  | `tauri.conf.json`, `lib.rs`, `tray.rs`, `cli.rs`, `llm_client.rs`, `index.html`                   | A separate identifier keeps Vesper's settings and permissions apart from Handy's                           |
 | Updater              | `tauri.conf.json`, through `rebrand.ts`; `vesper-*.yml` in `.github/workflows`                    | Handy's updater, pointed at Vesper's releases and key                                                      |
+| Linux library folder | `build.rs`; `tauri.conf.json`, through `rebrand.ts`                                               | `/usr/lib/Vesper`, so Vesper and Handy can both be installed                                               |
 | Windows signing gone | `tauri.conf.json`                                                                                 | It used Handy's own account                                                                                |
 | Colors               | `theme.css`, `RecordingOverlay.css`, `demo.css`, `tryit.css`                                      | Same token names, new values. Text on the accent color uses the background color so it reads in both modes |
 | Focus rings          | `Button.tsx`                                                                                      | Handy's is the same color as the button, so it can't be seen                                               |
@@ -106,7 +121,8 @@ The version always matches the Handy release Vesper is based on. "What's New" sh
 
 - **Other languages:** English is checked by hand. Elsewhere the name is swapped by script, so a grammar ending can be slightly off, such as Turkish `Vesper'nin`. The credit to Handy and the new permission steps are partly in English.
 - **What stays "handy":** package, crate and model names, `HANDY_*` variables, log text, tests, and model downloads from `blob.handy.computer`.
-- **Windows and Linux:** not built or tested.
+- **Linux:** only built for Mint and Ubuntu on Intel and AMD PCs.
+- **Windows:** not built or tested.
 
 ## Checks
 
