@@ -229,6 +229,11 @@ const CONFIG_EDITS: [from: RegExp, to: string][] = [
   ],
   [/"createUpdaterArtifacts": true/, '"createUpdaterArtifacts": false'],
   [/ *"signCommand": ".*",\n/, ""], // Handy's own Windows signing account
+  // Shown by Linux Mint's installer and menu. Handy leaves it as "Handy".
+  [
+    /"license": "MIT",\n(?! *"shortDescription")/,
+    '"license": "MIT",\n    "shortDescription": "Offline voice dictation",\n',
+  ],
   // Linux libraries, so Vesper and Handy can both be installed. build.rs has
   // the other half.
   [/"\/usr\/lib\/Handy"/g, '"/usr/lib/Vesper"'],
@@ -250,6 +255,8 @@ const CONFIG_EDITS: [from: RegExp, to: string][] = [
     identifier: config.identifier !== "io.github.jakemparker.vesper",
     createUpdaterArtifacts: config.bundle.createUpdaterArtifacts !== false,
     signCommand: config.bundle.windows?.signCommand !== undefined,
+    shortDescription:
+      config.bundle.shortDescription !== "Offline voice dictation",
     linuxLibraries:
       config.bundle.linux.deb.files["/usr/lib/Vesper"] !== "transcribe-libs",
     pubkey: !UPDATE_KEY || config.plugins.updater.pubkey !== UPDATE_KEY,
