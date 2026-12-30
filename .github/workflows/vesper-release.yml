@@ -132,6 +132,7 @@ jobs:
     needs: version
     if: needs.version.outputs.linux == 'true'
     runs-on: ubuntu-22.04 # Handy's choice, so it runs on Mint 21 too
+    timeout-minutes: 60 # Usually 20
     permissions:
       contents: read
     steps:
