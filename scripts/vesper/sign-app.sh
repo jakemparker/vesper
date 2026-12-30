@@ -15,6 +15,11 @@ security create-keychain -p "$CERTIFICATE_PASSWORD" "$keychain"
 security unlock-keychain -p "$CERTIFICATE_PASSWORD" "$keychain"
 security import "$work/cert.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$CERTIFICATE_PASSWORD" "$keychain" >/dev/null
+# On GitHub's Macs codesign only finds the certificate if the keychain is on the
+# search list, even with --keychain. Deleting the keychain takes it off again.
+searched=()
+while IFS= read -r path; do searched+=("$path"); done < <(security list-keychains -d user | sed -E 's/^ *"(.*)"$/\1/')
+security list-keychains -d user -s "$keychain" ${searched[@]+"${searched[@]}"}
 # No -v: the certificate is self-signed, so macOS never lists it as "valid".
 identity=$(security find-identity -p codesigning "$keychain" | awk '/^ *1\)/ {print $2; exit}')
 [ -n "$identity" ]
