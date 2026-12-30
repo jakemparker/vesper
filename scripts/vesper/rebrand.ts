@@ -229,6 +229,9 @@ const CONFIG_EDITS: [from: RegExp, to: string][] = [
   ],
   [/"createUpdaterArtifacts": true/, '"createUpdaterArtifacts": false'],
   [/ *"signCommand": ".*",\n/, ""], // Handy's own Windows signing account
+  // Linux libraries, so Vesper and Handy can both be installed. build.rs has
+  // the other half.
+  [/"\/usr\/lib\/Handy"/g, '"/usr/lib/Vesper"'],
   // Vesper's own releases. setup-updates.sh writes the key.
   [/"pubkey": "[^"]*"/, `"pubkey": "${UPDATE_KEY}"`],
   [
@@ -247,6 +250,8 @@ const CONFIG_EDITS: [from: RegExp, to: string][] = [
     identifier: config.identifier !== "io.github.jakemparker.vesper",
     createUpdaterArtifacts: config.bundle.createUpdaterArtifacts !== false,
     signCommand: config.bundle.windows?.signCommand !== undefined,
+    linuxLibraries:
+      config.bundle.linux.deb.files["/usr/lib/Vesper"] !== "transcribe-libs",
     pubkey: !UPDATE_KEY || config.plugins.updater.pubkey !== UPDATE_KEY,
     endpoints: config.plugins.updater.endpoints.join() !== UPDATE_URL,
   };
@@ -261,6 +266,7 @@ const CONFIG_EDITS: [from: RegExp, to: string][] = [
 // --- Names outside those files. These are edited by hand, once.
 const read = (file: string) => fs.readFileSync(path.join(ROOT, file), "utf8");
 const EXPECT: [file: string, text: string][] = [
+  ["src-tauri/build.rs", "$ORIGIN/../lib/Vesper:"],
   ["src-tauri/src/lib.rs", '.title("Vesper")'],
   ["src-tauri/src/tray.rs", '"Vesper v{}"'],
   ["src-tauri/src/llm_client.rs", 'from_static("Vesper")'],

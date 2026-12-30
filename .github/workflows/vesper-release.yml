@@ -1,7 +1,11 @@
 # Builds, signs and publishes Vesper when its version changes on vesper. The
 # app's updater reads the published latest.json. See VESPER.md.
 #
-# Only the "sign" job sees the signing keys, and it runs none of the app's code.
+# The Mac app is published first, then Linux is added to the same release, so a
+# Linux problem never holds up the Macs. Running this again adds what's missing.
+#
+# Only the "sign" and "linux" jobs see the signing keys, and they run none of
+# the app's code.
 name: Release Vesper
 on:
   push:
@@ -24,6 +28,8 @@ jobs:
       contents: read
     outputs:
       version: ${{ steps.version.outputs.version }}
+      mac: ${{ steps.version.outputs.mac }}
+      linux: ${{ steps.version.outputs.linux }}
     steps:
       - uses: actions/checkout@v5
       - id: version
@@ -33,15 +39,24 @@ jobs:
         run: |
           version=${TEST_VERSION:-$(jq -r .version src-tauri/tauri.conf.json)}
           [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Bad version: $version"; exit 1; }
-          if [ -z "$TEST_VERSION" ] && gh release view "vesper-v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Vesper $version is already published." | tee -a "$GITHUB_STEP_SUMMARY"
-          else
-            echo "version=$version" >> "$GITHUB_OUTPUT"
+          published=
+          if [ -z "$TEST_VERSION" ]; then
+            # Fails if GitHub can't be read, rather than publishing twice.
+            published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+              --jq ".[] | select(.tag_name == \"vesper-v$version\") | .tag_name")
           fi
+          mac=true linux=true
+          if [ -n "$published" ]; then
+            mac=false
+            update=$(gh release download "$published" --repo "$GITHUB_REPOSITORY" --pattern latest.json --output -)
+            if jq -e '.platforms["linux-x86_64-deb"]' <<<"$update" >/dev/null; then linux=false; fi
+          fi
+          printf '%s\n' "version=$version" "mac=$mac" "linux=$linux" >> "$GITHUB_OUTPUT"
+          echo "Vesper $version. To build: Mac $mac, Linux $linux." | tee -a "$GITHUB_STEP_SUMMARY"
 
   build:
     needs: version
-    if: needs.version.outputs.version != ''
+    if: needs.version.outputs.mac == 'true'
     runs-on: macos-26 # Handy's choice, for Apple Intelligence
     permissions:
       contents: read
@@ -89,15 +104,7 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.UPDATE_KEY_PASSWORD }}
-        run: |
-          # Run outside the checkout, so nothing in it can redirect npx.
-          update=$PWD/out/Vesper.app.tar.gz
-          (cd "$(mktemp -d)" && npx --yes @tauri-apps/cli@2.11.4 signer sign "$update" >/dev/null)
-          key_id() { base64 --decode < "$1" | sed -n 2p | base64 --decode | xxd -p -s 2 -l 8; }
-          if [ "$(key_id "$update.sig")" != "$(key_id scripts/vesper/updater.pub)" ]; then
-            echo "::error::GitHub's update key doesn't match scripts/vesper/updater.pub, so no Mac would accept this update."
-            exit 1
-          fi
+        run: scripts/vesper/sign-update.sh out/Vesper.app.tar.gz
       - name: Describe the update
         run: |
           jq -n --arg v "$VERSION" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
@@ -119,3 +126,79 @@ jobs:
           gh release create "vesper-v$VERSION" out/Vesper.app.tar.gz out/latest.json \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Vesper $VERSION" \
             --notes "Based on [Handy v$VERSION](https://github.com/cjpais/Handy/releases/tag/v$VERSION), for Macs with Apple silicon. Installed copies of Vesper offer this update themselves."
+
+  build-linux:
+    needs: version
+    if: needs.version.outputs.linux == 'true'
+    runs-on: ubuntu-22.04 # Handy's choice, so it runs on Mint 21 too
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+      - uses: dtolnay/rust-toolchain@stable
+      - env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: scripts/vesper/build-linux.sh "$VERSION" out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: out/Vesper_amd64.deb
+          retention-days: 7
+
+  linux:
+    needs: [version, sign, build-linux]
+    # Also runs when "sign" was skipped because the Mac app is already out.
+    if: >-
+      !cancelled() && needs.build-linux.result == 'success' &&
+      (needs.sign.result == 'success' || needs.version.outputs.mac == 'false')
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: linux
+          path: out
+      - name: Sign the update
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.UPDATE_KEY_PASSWORD }}
+        run: scripts/vesper/sign-update.sh out/Vesper_amd64.deb
+      - name: Add Linux to the update
+        env:
+          TEST_VERSION: ${{ inputs.test_version }}
+        run: |
+          if [ -n "$TEST_VERSION" ]; then
+            jq -n --arg v "$VERSION" '{version: $v, platforms: {}}' > mac.json
+          else
+            gh release download "vesper-v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern latest.json --output mac.json
+          fi
+          jq -e --arg v "$VERSION" --arg sig "$(cat out/Vesper_amd64.deb.sig)" \
+            --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/vesper-v$VERSION/Vesper_amd64.deb" \
+            'if .version != $v then error("latest.json is for \(.version)") end
+            | .platforms["linux-x86_64-deb"] = {signature: $sig, url: $url}' \
+            mac.json > out/latest.json
+      - uses: actions/upload-artifact@v4
+        if: inputs.test_version != ''
+        with:
+          name: Vesper-linux-test-${{ needs.version.outputs.version }}
+          path: out
+          retention-days: 7
+      - name: Publish
+        if: inputs.test_version == ''
+        run: |
+          # The app goes first, so latest.json never names a missing file.
+          gh release upload "vesper-v$VERSION" out/Vesper_amd64.deb --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "vesper-v$VERSION" out/latest.json --clobber --repo "$GITHUB_REPOSITORY"
+          gh release edit "vesper-v$VERSION" --repo "$GITHUB_REPOSITORY" \
+            --notes "Based on [Handy v$VERSION](https://github.com/cjpais/Handy/releases/tag/v$VERSION). \`Vesper.app.tar.gz\` is for Macs with Apple silicon, and \`Vesper_amd64.deb\` is for Linux Mint 21 or later on Intel and AMD PCs. Installed copies of Vesper offer this update themselves."
