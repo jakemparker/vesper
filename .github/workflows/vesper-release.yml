@@ -48,7 +48,8 @@ jobs:
           mac=true linux=true
           if [ -n "$published" ]; then
             mac=false
-            update=$(gh release download "$published" --repo "$GITHUB_REPOSITORY" --pattern latest.json --output -)
+            # A missing latest.json counts as no Linux, so this run repairs it.
+            update=$(gh release download "$published" --repo "$GITHUB_REPOSITORY" --pattern latest.json --output - || true)
             if jq -e '.platforms["linux-x86_64-deb"]' <<<"$update" >/dev/null; then linux=false; fi
           fi
           printf '%s\n' "version=$version" "mac=$mac" "linux=$linux" >> "$GITHUB_OUTPUT"
@@ -181,7 +182,8 @@ jobs:
           if [ -n "$TEST_VERSION" ]; then
             jq -n --arg v "$VERSION" '{version: $v, platforms: {}}' > mac.json
           else
-            gh release download "vesper-v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern latest.json --output mac.json
+            fetch() { gh release download "vesper-v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "$1" --output mac.json --clobber; }
+            fetch latest.json || fetch latest-backup.json
           fi
           jq -e --arg v "$VERSION" --arg sig "$(cat out/Vesper_amd64.deb.sig)" \
             --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/vesper-v$VERSION/Vesper_amd64.deb" \
@@ -199,6 +201,15 @@ jobs:
         run: |
           # The app goes first, so latest.json never names a missing file.
           gh release upload "vesper-v$VERSION" out/Vesper_amd64.deb --clobber --repo "$GITHUB_REPOSITORY"
-          gh release upload "vesper-v$VERSION" out/latest.json --clobber --repo "$GITHUB_REPOSITORY"
+          # Replacing a file deletes it first, and without latest.json nothing
+          # updates. So keep a backup until the new one is up.
+          cp out/latest.json out/latest-backup.json
+          gh release upload "vesper-v$VERSION" out/latest-backup.json --clobber --repo "$GITHUB_REPOSITORY"
+          for wait in 5 15 30 0; do
+            if gh release upload "vesper-v$VERSION" out/latest.json --clobber --repo "$GITHUB_REPOSITORY"; then break; fi
+            [ "$wait" != 0 ] || { echo "::error::latest.json is missing, so nothing updates. Run this workflow again."; exit 1; }
+            sleep "$wait"
+          done
+          gh release delete-asset "vesper-v$VERSION" latest-backup.json --yes --repo "$GITHUB_REPOSITORY"
           gh release edit "vesper-v$VERSION" --repo "$GITHUB_REPOSITORY" \
             --notes "Based on [Handy v$VERSION](https://github.com/cjpais/Handy/releases/tag/v$VERSION). \`Vesper.app.tar.gz\` is for Macs with Apple silicon, and \`Vesper_amd64.deb\` is for Linux Mint 21 or later on Intel and AMD PCs. Installed copies of Vesper offer this update themselves."

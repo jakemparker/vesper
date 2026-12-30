@@ -38,12 +38,27 @@ if grep -q 'usr/lib/Handy' <<<"$files"; then
   echo "::error::The package uses Handy's folder, so the two couldn't both be installed"
   exit 1
 fi
-for system in ${TEST_SYSTEMS:-ubuntu:22.04 ubuntu:24.04}; do
-  echo "→ Installing on $system"
-  docker run --rm -v "$deb:/tmp/Vesper_amd64.deb:ro" "$system" bash -euc '
+# Starts Vesper and expects it to find the processor, or it couldn't transcribe.
+try_on() {
+  docker run --rm -v "$deb:/tmp/Vesper_amd64.deb:ro" "$1" bash -euc '
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -q >/dev/null
     apt-get install -yq /tmp/Vesper_amd64.deb xvfb xauth >/tmp/log 2>&1 || { tail -n 40 /tmp/log; exit 1; }
     if ldd /usr/bin/vesper | grep "not found"; then exit 1; fi
-    HANDY_NO_GTK_LAYER_SHELL=1 xvfb-run -a vesper --list-devices'
+    HANDY_NO_GTK_LAYER_SHELL=1 xvfb-run -a vesper --list-devices >/tmp/devices
+    cat /tmp/devices
+    grep -A99 "compute devices:" /tmp/devices | grep -qi "kind=cpu"'
+}
+read -ra systems <<<"${TEST_SYSTEMS:-ubuntu:22.04 ubuntu:24.04}"
+logs=$(mktemp -d) pids=()
+for i in "${!systems[@]}"; do
+  try_on "${systems[i]}" >"$logs/$i" 2>&1 &
+  pids+=($!)
 done
+failed=
+for i in "${!systems[@]}"; do
+  wait "${pids[i]}" && result=ok || result=failed failed=1
+  echo "→ Installing on ${systems[i]}: $result"
+  cat "$logs/$i"
+done
+[ -z "$failed" ] || { echo "::error::The package doesn't work on every system above"; exit 1; }
