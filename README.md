@@ -1,4 +1,4 @@
-![Vesper: Offline Voice Dictation](brand/source/vesper-branding.jpeg)
+![Vesper: Offline Voice Dictation](brand/vesper-banner.jpg)
 
 # VESPER
 
