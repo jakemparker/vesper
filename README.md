@@ -18,6 +18,10 @@ Vesper isn't notarized by Apple, so macOS blocks it the first time. Go to **Syst
 
 Vesper asks for two permissions: the microphone, and permission to type into other apps. On macOS 27.3 or later, the second is under **System Settings > Privacy & Security > System & App Protection Override**. Click **+**, choose Vesper, then **Override System Protections**.
 
+## Install on Linux Mint
+
+For Mint 21 or later on an Intel or AMD PC. Download `Vesper_amd64.deb` from [Releases](https://github.com/jakemparker/vesper/releases/latest), open it, and click Install. Then run `sudo apt install xdotool`, which Vesper uses to paste. More in [VESPER.md](VESPER.md#install-on-linux-mint).
+
 ## Build It Yourself
 
 You need the Xcode Command Line Tools, [Rust](https://rustup.rs/), [Bun](https://bun.sh/) and CMake (`brew install cmake`).
