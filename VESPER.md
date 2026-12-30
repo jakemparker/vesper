@@ -135,3 +135,5 @@ Runs lint, formatting, translations, color fallbacks, the rebrand check, the fro
 ## Artwork
 
 `brand/source/` holds the original brand files. `brand/*.svg` and `brand/tray/*.svg` are the drawings everything is made from. App icons of 32 pixels and below use `vesper-icon-small.svg`; larger ones use `vesper-icon.svg`. In the menu bar, the plain mark means idle, a disc with a waveform means recording, and a disc with a text cursor means transcribing.
+
+The README shows `brand/vesper-banner.jpg`, which is `brand/vesper-banner.svg` saved as a picture. That drawing puts `vesper-icon.svg` over the original artwork, so if the icon changes, open it in a browser and save it again at 2720 by 1530.
